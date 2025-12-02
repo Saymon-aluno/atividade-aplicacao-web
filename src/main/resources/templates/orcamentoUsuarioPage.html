@@ -1,0 +1,173 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <link rel="stylesheet" href="/css/style.css">
+    <title>orcamento</title>
+</head>
+<body>
+<nav>
+    <a href="/usuarios/pesquisa" class="navitem">Usuários</a>
+    <a href="/orcamentosusuario/pesquisa" class="navitem">Orçamentos Usuários</a>
+    <a href="/clientes/pesquisa" class="navitem">Clientes</a>
+    <a href="/orcamentoscliente/pesquisa" class="navitem">Orçamentos Clientes</a>
+</nav>
+<div class="orcamentodiv1">
+    <div class="orcamentodiv2">
+        <h1>Cadastro de Orçamentos</h1>
+        <form id="orcamentoForm" th:action="@{/orcamentos}" th:object="${orcamentoUsuarioModel}" method="post">
+            <label>Usuário</label>
+            <input type="text" id="usuarioInput" placeholder="Digite o nome do usuário">
+            <div id="usuarioSuggestions" class="suggestions"></div>
+            <input type="hidden" id="usuarioId" name="usuario.id">
+            <br>
+            <label>Estado ICMS</label>
+            <select id="icmsEstados" th:field="*{icmsEstados}">
+                <option value="">Selecione o estado</option>
+                <option th:each="estado : ${estados}" th:value="${estado}" th:text="${estado}"></option>
+            </select>
+            <br>
+            <label>Valor do Orçamento</label>
+            <input type="number" id="valorOrcamento" th:field="*{valorOrcamentoUsuario}" step="0.01">
+            <br>
+            <div class="formButton"><button type="submit" id="salvarOrcamento">Salvar</button></div>
+        </form>
+    </div>
+    <div class="orcamentodiv2">
+        <h2>Orçamentos Cadastrados</h2>
+        <table>
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>Usuário</th>
+                <th>Estado ICMS</th>
+                <th>Valor</th>
+                <th>ICMS</th>
+                <th>Ações</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="o : ${orcamentos}">
+                <td th:text="${o.id}"></td>
+                <td th:text="${o.usuario.nomeUsuario}"></td>
+                <td th:text="${o.icmsEstados}"></td>
+                <td th:text="${o.valorOrcamentoUsuario}"></td>
+                <td th:text="${o.valorICMS}"></td>
+                <td>
+                    <button th:attr="onclick=|editarOrcamento(${o.id})|">Editar</button>
+                    <button th:attr="onclick=|deletarOrcamento(${o.id})|">Excluir</button>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+document.getElementById("orcamentoForm").addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    var form = event.target;
+    var formData = new FormData(form);
+
+    let id = form.dataset.id;
+    let url = id ? "/orcamentosusuario/atualizar/" + id : "/orcamentosusuario";
+
+    fetch(url, {
+        method: form.method,
+        body: formData
+    }).then(response => {
+        if (response.ok) {
+            alert(id ? "Orçamento atualizado!" : "Orçamento cadastrado!");
+            window.location.href = "/orcamentosusuario/pesquisa";
+        } else {
+            alert("Erro ao salvar orçamento!");
+        }
+    });
+});
+function buscarPorUsuario() {
+    const nome = prompt("Digite o nome do usuário:");
+
+    if (!nome) return;
+
+    fetch("/usuarios/buscar?nome=" + nome)
+        .then(r => r.json())
+        .then(usuario => {
+            fetch("/orcamentosusuario/usuario/" + usuario.id)
+                .then(r => r.json())
+                .then(orcamentosusuario => {
+                    alert("Foram encontrados " + orcamentos.length + " orçamentos deste usuário.");
+                    console.table(orcamentosusuario);
+                });
+        })
+        .catch(() => alert("Usuário não encontrado"));
+}
+function editarOrcamento(id) {
+    fetch("/orcamentosusuario/pesquisaid/" + id)
+        .then(r => r.json())
+        .then(o => {
+            document.getElementById("usuarioSelect").value = o.usuario.id;
+            document.getElementById("icmsEstados").value = o.icmsEstados;
+            document.getElementById("valorOrcamento").value = o.valorOrcamento;
+
+            document.getElementById("orcamentoForm").dataset.id = o.id;
+
+            alert("Orçamento carregado para edição!");
+        });
+}
+function deletarOrcamento(id) {
+    if (!confirm("Deseja realmente excluir?")) return;
+
+    fetch("/orcamentosusuario/delete/" + id, { method: "DELETE" })
+        .then(() => {
+            alert("Orçamento deletado!");
+            window.location.reload();
+        });
+}
+
+const usuarioInput = document.getElementById("usuarioInput");
+const usuarioSuggestions = document.getElementById("usuarioSuggestions");
+const usuarioIdHidden = document.getElementById("usuarioId");
+
+usuarioInput.addEventListener("input", function() {
+    const query = usuarioInput.value.trim();
+    if (query.length < 2) {
+        usuarioSuggestions.innerHTML = "";
+        return;
+    }
+
+    fetch(`/usuarios/buscar?nome=${encodeURIComponent(query)}`)
+        .then(r => r.json())
+        .then(usuario => {
+            usuarioSuggestions.innerHTML = "";
+
+            // Se for um único usuário
+            if (usuario.id) {
+                const div = document.createElement("div");
+                div.textContent = usuario.nomeUsuario;
+                div.classList.add("suggestion-item");
+                div.addEventListener("click", () => selectUsuario(usuario));
+                usuarioSuggestions.appendChild(div);
+            }
+            // Se for uma lista (adaptar se o backend retornar array)
+            else if (Array.isArray(usuario)) {
+                usuario.forEach(u => {
+                    const div = document.createElement("div");
+                    div.textContent = u.nomeUsuario;
+                    div.classList.add("suggestion-item");
+                    div.addEventListener("click", () => selectUsuario(u));
+                    usuarioSuggestions.appendChild(div);
+                });
+            }
+        });
+});
+
+function selectUsuario(usuario) {
+    usuarioInput.value = usuario.nomeUsuario;
+    usuarioIdHidden.value = usuario.id;
+    usuarioSuggestions.innerHTML = "";
+}
+</script>
+</body>
+</html>
